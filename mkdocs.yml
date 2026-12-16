@@ -1,5 +1,5 @@
 site_name: A-LEAF Documentation
-site_description: Documentation for the Argonne Low-Carbon Electricity Analysis Framework
+site_description: Documentation for the Argonne Large-Scale Electricity Analysis Framework
 site_url: https://github.com/kwonj-anl/ALEAF_Docs
 docs_dir: docs
 site_dir: _site
@@ -23,16 +23,27 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
 nav:
   - Overview: README.md
+  - Getting Started: Getting_Started.md
+  - Glossary: Glossary.md
   - Configuration:
       - Simulation Setting: configuration/ALEAF_Simulation_Setting_File.md
       - Simulation Configuration: configuration/Simulation_Configuration_Reference.md
       - Policy and Financial Settings: configuration/Policy_and_Financial_Settings.md
       - Scenario Reduction: configuration/Scenario_Reduction_and_Repday_Groups.md
+      - GPU Solvers: configuration/GPU_Solvers.md
   - Database:
       - Network Data: database/Network_Data_Reference.md
       - Network Configuration: database/Network_Configuration_Reference.md
+      - Nodal and Multi-Resolution: database/Nodal_and_Multi_Resolution.md
       - Gen Technology: database/Gen_Technology_Reference.md
       - Storage Modeling: database/Storage_Modeling_Reference.md
       - Hybrid Resources: database/Hybrid_Resources_Reference.md
@@ -40,14 +51,18 @@ nav:
   - Models:
       - GTEP:
           - Overview: models/GTEP/GTEP_Overview.md
+          - Formulation: models/GTEP/GTEP_Formulation.md
           - Planning Horizon: models/GTEP/GTEP_Planning_Horizon_and_Multi_Round.md
+          - Transmission Expansion: models/GTEP/GTEP_Transmission_Expansion.md
           - Expansion Outputs: models/GTEP/GTEP_Expansion_Outputs.md
       - Operation:
           - Overview: models/Operation/Operation_Overview.md
+          - Formulation: models/Operation/Operation_Formulation.md
           - Execution: models/Operation/Operation_Execution_and_Run_Modes.md
           - Outputs: models/Operation/Operation_Outputs.md
       - RA:
           - Overview: models/RA/RA_Overview.md
+          - Formulation: models/RA/RA_Formulation.md
           - Settings: models/RA/RA_Settings_and_Scenarios_Reference.md
           - Scenarios: models/RA/RA_Scenarios_and_Data.md
           - Execution: models/RA/RA_Execution_and_Results.md

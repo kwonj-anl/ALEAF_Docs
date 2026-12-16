@@ -1,141 +1,94 @@
 # Hybrid Resources Reference
 
-This page explains how hybrid resources are represented in A-LEAF using the actual `hybrid` sheet in the network workbook and the explicit hybrid constraints used in the expansion and operation models.
+A hybrid resource is a generator and a battery that share one grid connection, for example a solar-plus-storage site. The battery can charge from the onsite generator and, if allowed, from the grid, and the whole site is limited by a single interconnection capacity rather than by separate limits for each piece. Use the `hybrid` sheet of the network workbook to represent such sites.
 
-In the current implementation, a hybrid resource is modeled as a linked pair:
-- a main generating component
-- an energy-storage component
+A-LEAF models a hybrid as two linked members, a generator and a storage unit, instead of blending them into one technology. This keeps the technical characteristics of each component visible while representing their coupling (shared interconnection, onsite charging).
 
-The hybrid workbook row provides the shared linkage and interconnection information, while component technology definitions are pulled from `Gen Technology` through `UNITGROUP`.
+## How hybrid resources are modeled
 
-## Data Surface: `hybrid` Sheet
-The base network workbook includes a dedicated `hybrid` sheet. The actual fields include:
-- `PLANT_NAME`
-- `bus_ID`
-- `bus_name`
-- `RetireYear`
-- `Online_Year`
-- `PLANT_ORIS_ID`
-- `UNITGROUP`
-- `UNIT_CATEGORY`
-- `UNIT_TYPE`
-- `CAP`
-- `INTERCON_LIM`
-- `PMAX`
-- `PMIN`
-- `FOR`
-- `Hybrid_Gen`
-- `Hybrid_Gen_CAP`
-- `Hybrid_ES`
-- `Hybrid_ES_CAP`
-- `Grid_Charge`
+- **Two members, one site.** Each `hybrid` row creates a generator member and a storage member at the same bus. Both are reported as separate rows in the dispatch output and are tagged with the hybrid type `GEN` or `ES`.
+- **Technology from `Gen Technology`.** The technical and cost parameters of each member come from the `Gen Technology` rows whose `UNITGROUP` equals `Hybrid_Gen` and `Hybrid_ES`. The hybrid row supplies only the sizes (`Hybrid_Gen_CAP`, `Hybrid_ES_CAP`), the site connection limit, and the grid-charging choice. The storage energy capacity is the storage power capacity multiplied by the maximum duration `STOHR_MAX` of the storage technology.
+- **Shared interconnection.** The output of the generator plus the discharge of the storage cannot exceed `INTERCON_LIM` at any hour, and the energy the storage charges from the grid cannot exceed `INTERCON_LIM`. Power that the generator sends directly to the storage does not use the interconnection.
+- **Onsite generation profile.** The hourly availability of the generator member follows the `Profile_Type` of its `Gen Technology` row. For a variable renewable technology (`VRE_Flag` TRUE) with `FUEL_LIMIT` = `Fixed Profile`, the generator can produce at most its capacity multiplied by the hourly shape; the power sent to storage counts against this bound. For other technologies the hourly bound is the capacity multiplied by `PMAX`. In practice most hybrid generators are solar PV (`Profile_Type` = `pv`), but wind and other shapes are supported (see [Gen Technology Reference](./Gen_Technology_Reference.md#profile_type)).
+- **Optional grid charging.** When `Grid_Charge` is FALSE, the storage member can charge only from the onsite generator. When TRUE, it can also charge from the grid within `INTERCON_LIM`.
+- **Existing assets.** Hybrid members are treated as installed capacity that operates between `Online_Year` and `RetireYear`. They are not investment candidates.
 
-The fields that matter most structurally are:
-- `Hybrid_Gen`
-- `Hybrid_Gen_CAP`
-- `Hybrid_ES`
-- `Hybrid_ES_CAP`
-- `INTERCON_LIM`
-- `Grid_Charge`
+!!! note "One shape mechanism for all onsite generation"
+    Onsite generators of hybrid resources use the same hourly-shape mechanism as ordinary variable renewable and hydro plants. Hybrid generators are not part of the ordinary fixed-profile availability constraint; the site-level rules above apply instead.
 
-These define which generator technology and storage technology belong to the hybrid, how large each component is, and whether the storage side can charge from the grid.
+### Worked example
 
-## How The Code Builds A Hybrid Resource
-Hybrid processing is explicit in [generate_network.jl](C:/ALEAF/a-leaf/src/network/generate_network.jl):
-- `update_hybrid_plant_technology_data!`
-- `add_hybrid_plant_to_LFL!`
+A 100 MW PV plant with a 50 MW battery behind a 100 MW connection:
 
-The workflow is:
-1. find the component technology rows in `gen_technology` by matching `UNITGROUP`
-2. copy those technology rows into hybrid component records
-3. overwrite component capacities with `Hybrid_Gen_CAP` and `Hybrid_ES_CAP`
-4. add separate plant entries for the generator side and storage side
-5. mark those plant entries with:
-- `hybrid_type = "GEN"` or `hybrid_type = "ES"`
-- `hybrid_ID`
+| Column | Value |
+|---|---|
+| `Hybrid_Gen` | `SUN_PV` (a `UNITGROUP` in `Gen Technology` with `Profile_Type` = `pv`) |
+| `Hybrid_Gen_CAP` | 100 |
+| `Hybrid_ES` | the `UNITGROUP` of a 4-hour battery |
+| `Hybrid_ES_CAP` | 50 |
+| `INTERCON_LIM` | 100 |
+| `Grid_Charge` | FALSE |
 
-This means a hybrid is not treated as one opaque plant. It is expanded into linked model objects with shared metadata.
+The PV output at each hour is at most 100 MW multiplied by the PV shape. The battery charges only from the PV, can hold 50 MW multiplied by its `STOHR_MAX` in MWh, and the PV output that reaches the grid plus the battery discharge stays at or below 100 MW.
 
-## Important implementation details
+## `hybrid` sheet columns
 
-## Separate generator and storage members
-The network build creates separate plant entries for:
-- the hybrid generator member
-- the hybrid storage member
+Column headers are in row 2 of the sheet (row 1 holds group banners). A network workbook without hybrid resources contains only the header rows, so the sheet is empty.
 
-The storage member also gets:
-- `Charge_CAP`
-- `ES_MWh`
+### Identity and timing
 
-with `ES_MWh` computed from the component charge capacity and duration.
+| Column | Description |
+|---|---|
+| `PLANT_NAME` | Name of the hybrid site. |
+| `bus_ID` | Bus identifier (`bus_i` in the `bus` sheet) where the site connects. |
+| `bus_name` | Bus name. |
+| `RetireYear` | Last year of operation. |
+| `Online_Year` | First year of operation. |
+| `PLANT_ORIS_ID` | Optional facility identifier. |
+| `UNITGROUP`, `UNIT_CATEGORY` | Group and category labels of the hybrid site. |
+| `UNIT_REPORT_LABEL_1`, `UNIT_REPORT_LABEL_2` | Free-text labels copied to the output; they have no effect on the model. |
 
-## Interconnection is shared
-The `INTERCON_LIM` field on the hybrid row is used in the hybrid interconnection constraints. This is the mechanism that couples the generator and storage sides at the site level.
+### Site and component sizes
 
-## Grid charging is optional
-The `Grid_Charge` field is read directly by:
-- `constraint_hybrid_ES_Charge_from_Grid_idhty`
+| Column | Units | Description |
+|---|---|---|
+| `INTERCON_LIM` | MW | Shared interconnection limit for injection into and withdrawal from the grid. |
+| `Hybrid_Gen` | `UNITGROUP` or `NA` | Generator technology, taken from `Gen Technology`. `NA` means no generator member. |
+| `Hybrid_Gen_CAP` | MW | Capacity of the generator member. |
+| `Hybrid_ES` | `UNITGROUP` or `NA` | Storage technology, taken from `Gen Technology`. `NA` means no storage member. |
+| `Hybrid_ES_CAP` | MW | Power capacity of the storage member; also its charging capacity. |
+| `Grid_Charge` | TRUE/FALSE | Whether the storage member may charge from the grid. |
+| `CAP`, `PMAX`, `PMIN`, `FOR` | | Present for consistency with the `plant` sheet. Component sizes and limits come from `Hybrid_Gen_CAP`, `Hybrid_ES_CAP` and the `Gen Technology` rows, not from these columns. |
 
-If `Grid_Charge` is false, the storage side cannot freely charge from the grid.
+If a `UNITGROUP` named in `Hybrid_Gen` or `Hybrid_ES` does not exist in `Gen Technology`, the run stops with an error naming the hybrid entry.
 
-## Expansion and Operation Constraints
-The hybrid formulation is explicit in the model builders and [constraints.jl](C:/ALEAF/a-leaf/src/component/constraints.jl).
+## Relationship to large flexible load
 
-The key hybrid constraint families are:
-- `constraint_hybrid_ES_Charge_from_Grid_idhty`
-- `constraint_hybrid_ES_Charge_Max_idhty`
-- `constraint_hybrid_ES_Charge_Max_Sto_UC_idhty`
-- `constraint_hybrid_ES_SOC_Balance_Inter_Hour_idhty`
-- `constraint_hybrid_ES_SOC_Neutral_idy`
-- `constraint_hybrid_onsite_gen_thermal_cap_ldhty`
-- `constraint_hybrid_inter_connection_limit_injection_ldhty`
-- `constraint_hybrid_inter_connection_limit_withdraw_ldhty`
+The same `Hybrid_Gen`, `Hybrid_Gen_CAP`, `Hybrid_ES` and `Hybrid_ES_CAP` fields appear in the `demand` sheet, where they attach onsite generation and storage to a large flexible load. The two uses differ: a `hybrid` site is a supply resource that sells to the grid, whereas onsite resources on a large load first serve that load. See [Large Load and Demand Response Reference](./Large_Load_and_Demand_Response_Reference.md).
 
-These are called directly from the expansion and operation model construction in [LCO_GTEP.jl](C:/ALEAF/a-leaf/src/model/LCO_GTEP.jl).
+## Outputs to inspect
 
-What they mean at a high level:
-- the hybrid ES charge constraints limit how the storage side charges
-- the hybrid ES SOC constraints track storage state over time
-- the onsite generation constraint limits how hybrid generation contributes
-- the interconnection constraints enforce a shared site-level injection and withdrawal limit
+For a resource defined in the `hybrid` sheet, the plant-level dispatch output (`<Case_ID>__dispatch_OP_year_<stage>.csv` and the expansion equivalent) reports the generator and storage members as separate rows, with two hybrid-specific columns:
 
-## Relationship to Time Series
-Hybrid generation is currently treated like PV in the fixed-profile renewable balance logic. In [constraints.jl](C:/ALEAF/a-leaf/src/component/constraints.jl), hybrid resources follow the `pv_shape` path.
+- `Hybrid_Type`: `GEN` or `ES`, identifying which side of the pair the row describes.
+- `Hybrid_Charge_MW`: power that the generator member sends to the storage member.
 
-That is an important modeling simplification:
-- hybrid generation is not given a separate time-series category
-- it is currently mapped through the PV-style profile logic
+The storage member also reports `Charge_MW` and `SOC_MWh` like any other storage unit. The descriptive columns `Hybrid_Gen`, `Hybrid_Gen_CAP`, `Hybrid_ES` and `Hybrid_ES_CAP` are reported only in the demand-response file, for hybrid resources attached to a large load (see [Large Load and Demand Response Reference](./Large_Load_and_Demand_Response_Reference.md#outputs-to-inspect)).
 
-## Relationship to Large Flexible Load
-The code also supports hybrid-style onsite generation and storage attached to large flexible load entries. That linkage is built through:
-- `add_hybrid_plant_to_LFL!`
+See [Operation Outputs](../models/Operation/Operation_Outputs.md) for the complete column list.
 
-So hybrid logic is used in two places:
-- the dedicated `hybrid` plant sheet
-- hybrid-enabled large-load entries in the `demand` sheet
+## Checklist for a new hybrid
 
-## Outputs To Inspect
-The operation reporting path includes hybrid fields such as:
-- `hybrid_chg_idhty`
-- `hybrid_type`
-- `Hybrid_Gen`
-- `Hybrid_Gen_CAP`
-- `Hybrid_ES`
-- `Hybrid_ES_CAP`
+1. Confirm that the generator and storage technologies exist in `Gen Technology` and note their `UNITGROUP` names.
+2. Add a `hybrid` row with the bus, the online and retirement years, `Hybrid_Gen`, `Hybrid_Gen_CAP`, `Hybrid_ES`, `Hybrid_ES_CAP`.
+3. Set `INTERCON_LIM` to the site connection limit, usually not larger than the sum of the two component capacities.
+4. Set `Grid_Charge` according to whether the battery may charge from the grid.
+5. Check the storage technology's `STOHR_MAX`, which determines the energy capacity of the battery.
 
-See:
-- [Operation Outputs](./Operation/Operation_Outputs.md)
-
-## Practical Reading Guide
-When checking a hybrid resource, inspect it in this order:
-1. the row in the network `hybrid` sheet
-2. the matching `UNITGROUP` rows in `Gen Technology`
-3. `Hybrid_Gen_CAP` and `Hybrid_ES_CAP`
-4. `INTERCON_LIM`
-5. `Grid_Charge`
-
-## Related Documentation
+## Related documentation
 - [Network Data Reference](./Network_Data_Reference.md)
 - [Gen Technology Reference](./Gen_Technology_Reference.md)
+- [Storage Modeling Reference](./Storage_Modeling_Reference.md)
+- [Large Load and Demand Response Reference](./Large_Load_and_Demand_Response_Reference.md)
 - [Operation Outputs](../models/Operation/Operation_Outputs.md)
 - [RA Execution and Results](../models/RA/RA_Execution_and_Results.md)
