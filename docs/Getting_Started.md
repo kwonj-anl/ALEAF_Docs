@@ -1,179 +1,158 @@
 # Getting Started
 
-This page covers installing A-LEAF, running a first case, and finding the results. It also describes how to run on a PBS cluster (single node, multiple nodes, or GPU). For what the settings and outputs mean, see the [Simulation Setting File Reference](./configuration/ALEAF_Simulation_Setting_File.md) and the model pages linked from the [Overview](./README.md).
-
-!!! tip "New to the acronyms?"
-    The [Glossary](./Glossary.md) gives short definitions of ELCC, DLOL, PRM, RPS, ATB, ESGC, and the other terms used on this site.
+Installing A-LEAF, running a first case, finding the results, and running on a PBS cluster. For settings and outputs see the [Simulation Setting File Reference](./configuration/ALEAF_Simulation_Setting_File.md) and the model pages from the [Overview](./README.md); for acronyms, the [Glossary](./Glossary.md).
 
 ## Requirements
-- macOS or Linux (Windows is untested)
+
+- macOS or Linux (Windows untested)
 - Julia `1.12` or newer (tested with `1.12.5`)
-- IBM ILOG CPLEX Studio (licensed; academic licenses are available). CPLEX is required to install A-LEAF, not only to solve with it; see [Solvers](#solvers)
-- The A-LEAF repository, which includes the bundled input data (`data/`) and the `setting/` control workbooks
-- Access to the internal Argonne GitLab (`git-out.gss.anl.gov`): the `TransmissionModeler` dependency is fetched from there
-- Optional: a PBS cluster (`qsub`) for the cluster scripts, and an NVIDIA GPU for the GPU solvers
+- IBM ILOG CPLEX Studio (licensed; academic licenses exist), needed to **install** A-LEAF, see below
+- The A-LEAF repository, with the bundled `data/` and `setting/` workbooks
+- Access to the internal Argonne GitLab (`git-out.gss.anl.gov`), from which the `TransmissionModeler` dependency is fetched
+- Optional: a PBS cluster (`qsub`) and an NVIDIA GPU for the GPU solvers
 
 !!! note "CPLEX is needed at installation time"
-    A-LEAF loads the CPLEX interface unconditionally, and that interface must be built against an installed CPLEX Studio. This is true even when the study is solved with `HiGHS` or a GPU solver. Supported CPLEX versions are 12.10, 20.1, and 22.1.x (22.1.x recommended). Install CPLEX Studio first and note the folder that contains its binaries, for example `<CPLEX Studio installation>/cplex/bin/x86-64_linux` on Linux (replace `<CPLEX Studio installation>` with the path to your CPLEX installation).
+    A-LEAF always loads the CPLEX interface, which is built against an installed CPLEX Studio, even for `HiGHS` or GPU runs. Supported versions: 12.10, 20.1, 22.1.x (22.1.x recommended). Note the binaries folder, for example `<CPLEX Studio installation>/cplex/bin/x86-64_linux` on Linux.
 
 ## Installation
-The recommended setup is to clone the repository and use it as the active Julia project. In this mode the entry script `execute_ALEAF.jl` loads the local source, so local edits take effect immediately.
 
-**1. Install Julia.** The simplest way is [juliaup](https://github.com/JuliaLang/juliaup):
+Clone the repository and use it as the active Julia project; `execute_ALEAF.jl` loads the local source, so edits take effect immediately.
 
-```bash
-curl -fsSL https://install.julialang.org | sh
-juliaup add 1.12
-juliaup default 1.12
-```
+1. **Install Julia**, for example with [juliaup](https://github.com/JuliaLang/juliaup):
 
-**2. Install CPLEX Studio** and locate its binaries folder (see the note above).
+    ```bash
+    curl -fsSL https://install.julialang.org | sh
+    juliaup add 1.12
+    juliaup default 1.12
+    ```
 
-**3. Clone the repository.**
+2. **Install CPLEX Studio** and locate its binaries folder.
+3. **Clone the repository.**
 
-```bash
-git clone https://git-out.gss.anl.gov/ceeesa-power-systems-and-market/a-leaf.git
-cd a-leaf
-```
+    ```bash
+    git clone https://git-out.gss.anl.gov/ceeesa-power-systems-and-market/a-leaf.git
+    cd a-leaf
+    ```
 
-**4. Install the Julia dependencies.** Set `CPLEX_STUDIO_BINARIES` before this step, because the CPLEX interface is built during it:
+4. **Install the dependencies** (the CPLEX interface is built here, so set `CPLEX_STUDIO_BINARIES` first):
 
-```bash
-export CPLEX_STUDIO_BINARIES=<folder containing the CPLEX binaries>
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-```
+    ```bash
+    export CPLEX_STUDIO_BINARIES=<folder containing the CPLEX binaries>
+    julia --project=. -e 'using Pkg; Pkg.instantiate()'
+    ```
 
-This installs the package versions recorded in `Manifest.toml`. The first installation downloads and precompiles a large set of packages (about 260) and takes several minutes. It is needed only once, or after the dependencies change.
+    This installs the versions in `Manifest.toml` (about 260 packages, several minutes, once).
 
-**5. Check the installation.**
+5. **Check the installation.**
 
-```bash
-julia --project=. -e 'include("src/ALEAF.jl"); println("LOAD OK")'
-```
+    ```bash
+    julia --project=. -e 'include("src/ALEAF.jl"); println("LOAD OK")'
+    ```
 
 ### Alternative: install as a Julia package
-The same requirements apply (in particular CPLEX and `CPLEX_STUDIO_BINARIES`).
+
+Same requirements, including `CPLEX_STUDIO_BINARIES`:
 
 ```julia
 using Pkg
 Pkg.add(url="https://git-out.gss.anl.gov/ceeesa-power-systems-and-market/a-leaf.git")
 ```
 
-`using ALEAF` then loads the installed copy of the package, so edits to a clone are not used. Run from a directory that contains the `setting/` and `data/` folders (for example a clone of the repository). To update, run `Pkg.update()` followed by `Pkg.precompile()`.
+`using ALEAF` then loads the installed copy (edits to a clone are not used). Run from a folder containing `setting/` and `data/`. Update with `Pkg.update()` and `Pkg.precompile()`.
 
 ## Running your first case
-A run is controlled by one Excel workbook in `setting/`. The workbook determines which models run, which data they use, and which policy and technology assumptions apply. Its structure is described in the [Simulation Setting File Reference](./configuration/ALEAF_Simulation_Setting_File.md).
 
 ### 1. Find the setting workbook
-Setting workbooks are the `.xlsx` files in the `setting/` folder of the repository. Pass the file name without the `.xlsx` extension. One workbook is bundled:
 
-| Setting workbook (`setting/`) | Data (`data/`) | Notes |
+A run is controlled by one workbook in `setting/`, passed by name without `.xlsx`. One is bundled:
+
+| Setting workbook | Data | Notes |
 |---|---|---|
-| `ALEAF_Simulation_Setting_NorthAmerica_Internal` | `data/NorthAmerica_Internal/` | North America database with `County` as its finest spatial level. The bundled configuration runs at `BA` resolution; the regions and resolution are selected in the configuration workbook `config_NorthAmerica_Internal_Base.xlsx`. Generators are represented as individual plants (`Individual_Plants`). |
+| `ALEAF_Simulation_Setting_NorthAmerica_Internal` | `data/NorthAmerica_Internal/` | North America database, finest level `County`. Its config workbook `config_NorthAmerica_Internal_Base.xlsx` models the Western Interconnection at `NERC assessment area` resolution with WECC-California split into counties (96 nodes). Generators are `Individual_Plants`; solver `CPLEX`; `ATB_Year` 2025. |
 
-The workbook uses `solver_name = CPLEX` and technology costs for `ATB_Year` 2025, and has six example cases of which only `Test_OP` is enabled (see [step 3](#3-understand-which-cases-run)). It is also the default of `execute_ALEAF.jl`.
-
-The `test_system_name` entry in the `Simulation Setting` sheet selects the data folder under `data/`. To see which spatial resolutions each database can be run at and how `regional_aggregation_resolution_type` selects one, see [Nodal and Multi-Resolution Networks](./database/Nodal_and_Multi_Resolution.md).
+`test_system_name` (`Simulation Setting`) selects the data folder. Resolution options are explained in [Nodal and Multi-Resolution Networks](./database/Nodal_and_Multi_Resolution.md).
 
 ### 2. Run it
+
 From the repository root:
 
 ```bash
 julia --project=. execute_ALEAF.jl ALEAF_Simulation_Setting_NorthAmerica_Internal
 ```
 
-The workbook can also be chosen in two other ways. In order of precedence:
+The workbook name comes from, in order: the command-line argument, the `ALEAF_SETTING` environment variable (`ALEAF_SETTING=<name> julia --project=. execute_ALEAF.jl`), and the `setting` line at the top of `execute_ALEAF.jl` (the bundled workbook). `setting/` and `data/` are read relative to the current folder, so start from the repository root.
 
-1. the command-line argument, as above
-2. the `ALEAF_SETTING` environment variable, for example `ALEAF_SETTING=ALEAF_Simulation_Setting_NorthAmerica_Internal julia --project=. execute_ALEAF.jl`
-3. the `setting` line at the top of `execute_ALEAF.jl`
-
-A-LEAF reads `setting/` and `data/` relative to the current directory, so always start Julia from the repository root (or another directory that contains both folders).
-
-The same run can be started from a Julia session in a clone:
+From a Julia session in a clone (with a package install, use `using ALEAF` instead of `include`):
 
 ```julia
 using Pkg
 Pkg.activate(".")
 include("src/ALEAF.jl")
-
 ALEAF.run_ALEAF(; master_setting_file_name = "ALEAF_Simulation_Setting_NorthAmerica_Internal")
 ```
 
-`master_setting_file_name` is the only required argument. When A-LEAF is installed as a package, use `using ALEAF` instead of the `include` line.
-
 ### 3. Understand which cases run
-A workbook does not define a single scenario. A-LEAF runs every **case** in the `Simulation Configuration` sheet whose `Run_Flag` is `TRUE`. Each case column sets which model families run (`Run_expansion_flag`, `Run_operation_flag`, `Run_RA_flag`) and which data and policy variant it uses. See the [Simulation Configuration Reference](./configuration/Simulation_Configuration_Reference.md).
 
-The bundled workbook defines six example cases. Only `Test_OP` has `Run_Flag` enabled:
+A-LEAF runs every **case** (column of the `Simulation Configuration` sheet) whose `Run_Flag` is `TRUE`; each case selects its models (`Run_expansion_flag`, `Run_operation_flag`, `Run_RA_flag`) and data and policy variants ([Simulation Configuration Reference](./configuration/Simulation_Configuration_Reference.md)). The bundled workbook enables the first three:
 
-| Case_ID | Models |
-|---|---|
-| `Test_EXP` | Expansion only |
-| `Test_OP` | Operation only |
-| `Test_RA` | Reliability assessment only |
-| `Test_EXP_OP` | Expansion followed by operation |
-| `Test_EXP_OP_RA` | Expansion, operation, and reliability assessment |
-| `Test_EXP_RA` | Expansion followed by reliability assessment |
+| Column | Case_ID | Models | `Run_Flag` |
+|---|---|---|---|
+| 1 | `Test_EXP` | Expansion | `TRUE` |
+| 2 | `Test_OP` | Operation | `TRUE` |
+| 3 | `Test_RA` | Reliability assessment | `TRUE` |
+| 4 | `Test_EXP_OP` | Expansion, then operation | `FALSE` |
+| 5 | `Test_EXP_OP_RA` | Expansion, operation, RA | `FALSE` |
+| 6 | `Test_EXP_RA` | Expansion, then RA | `FALSE` |
 
-To choose which cases run, set `Run_Flag` to `TRUE` for those cases and `FALSE` for the others. To restrict a run to one of the enabled cases, set the `ALEAF_CASE_ID` environment variable to that case's column number (the case must have `Run_Flag` enabled).
+`ALEAF_CASE_ID=<column>` restricts a run to one `Run_Flag` case.
 
 !!! warning "Start small"
-    Full-size national cases can take hours to solve. For a first run, keep `Run_Flag` enabled for one case only and choose a coarser network resolution before scaling up. Check the `Simulation Configuration` sheet to confirm which cases are enabled before starting.
+    National cases can take hours. For a first run, enable one case and choose a coarse network resolution.
 
 ## Where to find output
-Results are written under the `output/` folder of the directory you ran from:
 
 ```text
-output/<test_system_name>/case_id_<case_id>_<Case_ID>/
+output/<test_system_name>/case_id_<column>_<Case_ID>/
 ```
 
-`test_system_name` comes from the `Simulation Setting` sheet, `<case_id>` is the case column number, and `<Case_ID>` is the case label in the `Simulation Configuration` sheet. For example, the bundled `Test_OP` case (column 2) writes to `output/NorthAmerica_Internal/case_id_2_Test_OP/`.
-
-Each case folder contains the CSV report families (and optional JSON output) that the model pages describe:
-
-- [GTEP Expansion Outputs](./models/GTEP/GTEP_Expansion_Outputs.md)
-- [Operation Outputs](./models/Operation/Operation_Outputs.md)
-- [RA Execution and Results](./models/RA/RA_Execution_and_Results.md)
-
-Which reports are written is controlled by the `report_*` flags in the `Simulation Setting` sheet.
+under the folder you ran from; for example `Test_OP` writes to `output/NorthAmerica_Internal/case_id_2_Test_OP/`. The `report_*` flags on `Simulation Setting` select the CSV families, described in [GTEP Expansion Outputs](./models/GTEP/GTEP_Expansion_Outputs.md), [Operation Outputs](./models/Operation/Operation_Outputs.md) and [RA Execution and Results](./models/RA/RA_Execution_and_Results.md).
 
 ## Solvers
-The solver is chosen by `solver_name` in the `Simulation Setting` sheet (cell `B13` in the bundled workbook). Valid values are `CPLEX`, `HiGHS`, `cuOpt`, and `MadNLP`. Solver parameters are read from the matching solver sheet (`CPLEX Setting`, `HiGHS Setting`, `cuOpt Setting`, or `MadNLP Setting`).
 
-- **`CPLEX`** is the solver set in the bundled workbook. It requires a CPLEX Studio license and the installation steps above.
-- **`HiGHS`** is open source and is installed with the Julia dependencies. Set `solver_name = HiGHS` to use it.
-- **`cuOpt`** (LP only) and **`MadNLP`** run on NVIDIA GPUs. They are optional packages that are not loaded by default. See [GPU Solvers](./configuration/GPU_Solvers.md).
+`solver_name` (`Simulation Setting`, cell `B13`) selects `CPLEX` (bundled; licensed), `HiGHS` (open source, installed with the dependencies), or the optional GPU solvers `cuOpt` (LP only) and `MadNLP` ([GPU Solvers](./configuration/GPU_Solvers.md)). Parameters come from the matching solver sheet.
 
 ## Optional: HPC / LCRC execution
-For large cases, one PBS submit script, `submit_ALEAF.pbs`, in the repository root covers single-node CPU, multi-node, and GPU runs. It is written for Argonne LCRC systems (Bebop, Improv, Swing) and serves as an example for other PBS clusters. Edit its `#PBS` resource lines and its `USER SETTINGS` block (`SETTING` for the workbook name, `MODE` set to `single`, `multi`, or `cuopt`, and the thread counts), then submit it from the repository root:
+
+`submit_ALEAF.pbs` in the repository root covers single-node CPU, multi-node and GPU runs. It is written for Argonne LCRC (Bebop, Improv, Swing) and is an example for other PBS clusters. Edit its `#PBS` resource lines and `USER SETTINGS` block (`SETTING`, `MODE` = `single`, `multi` or `cuopt`, thread counts), then from the repository root:
 
 ```bash
 qsub submit_ALEAF.pbs
 ```
 
-The job log is written to `aleaf_<jobid>.log` in the submission directory. Use this path only after a first case runs correctly on a single machine. The modes, resource examples, and settings are described in [Running on a cluster](./models/Operation/Operation_Execution_and_Run_Modes.md#running-on-a-cluster). For GPU runs (`MODE = cuopt`), also see [GPU Solvers](./configuration/GPU_Solvers.md).
+The log is `aleaf_<jobid>.log` in the submission folder. Use it after a case runs on one machine. See [Running on a cluster](./models/Operation/Operation_Execution_and_Run_Modes.md#running-on-a-cluster) and, for `cuopt`, [GPU Solvers](./configuration/GPU_Solvers.md).
 
 ## Environment variables
+
 | Variable | Used by | Purpose |
 |---|---|---|
-| `ALEAF_SETTING` | `execute_ALEAF.jl`, `execute_ALEAF_hpc.jl`, `run_cuopt.sh` | Setting workbook name (no `.xlsx`). Required by the multi-node and GPU scripts; `submit_ALEAF.pbs` sets it from `SETTING`. |
-| `ALEAF_CASE_ID` | All runs; set per case by `run_cuopt.sh` | Restricts the run to this case number, which must have `Run_Flag` enabled (one case per Julia process). |
-| `ALEAF_WORKER_THREADS` | `execute_ALEAF_hpc.jl` | Julia threads per remote worker (default 8). |
-| `CUOPT_LIB_DIRS` | `run_cuopt.sh` | Folder containing `libcuopt_mathopt.so` from cuOpt 26.10 (cuOpt runs only; required). |
-| `ALEAF_SKIP_PREFLIGHT` | `run_cuopt.sh` | Set to `1` to skip the cuOpt extension check before a GPU batch. |
-| `CPLEX_STUDIO_BINARIES` | Package build | Path to the CPLEX binaries; needed when the CPLEX interface is built. |
+| `ALEAF_SETTING` | `execute_ALEAF.jl`, `execute_ALEAF_hpc.jl`, `run_cuopt.sh` | Workbook name (no `.xlsx`). Required by the multi-node and GPU scripts; `submit_ALEAF.pbs` sets it from `SETTING`. |
+| `ALEAF_CASE_ID` | All runs; set per case by `run_cuopt.sh` | Runs only this `Run_Flag` case. |
+| `ALEAF_WORKER_THREADS` | `execute_ALEAF_hpc.jl` | Julia threads per remote worker (8 if unset). |
+| `CUOPT_LIB_DIRS` | `run_cuopt.sh` | Folder with `libcuopt_mathopt.so` (cuOpt 26.10); required for cuOpt. |
+| `ALEAF_SKIP_PREFLIGHT` | `run_cuopt.sh` | `1` skips the cuOpt extension check. |
+| `CPLEX_STUDIO_BINARIES` | Package build | CPLEX binaries folder for building the CPLEX interface. |
 
 ## Troubleshooting
+
 | Symptom | Fix |
 |---|---|
-| `Unable to install CPLEX.jl` during `instantiate` | `CPLEX_STUDIO_BINARIES` is not set or points to the wrong folder. Set it to the folder containing the CPLEX binaries, then rebuild: `julia --project=. -e 'using Pkg; Pkg.build("CPLEX")'`. In a Julia session, set `ENV["CPLEX_STUDIO_BINARIES"] = "..."` before `Pkg.build("CPLEX")`. |
-| `CPLEX not properly installed. Please run Pkg.build("CPLEX")` when loading | Same cause. Set `CPLEX_STUDIO_BINARIES` and rebuild as above. |
-| Cannot fetch `TransmissionModeler` | Access to the Argonne GitLab is required (VPN or on-site network, and a GitLab login). |
-| `setting/<name>.xlsx not found` | Start Julia from the repository root. A-LEAF reads `setting/` and `data/` relative to the current directory. |
-| Very slow first run | The first load precompiles the project. Later runs start quickly. |
+| `Unable to install CPLEX.jl` during `instantiate` | `CPLEX_STUDIO_BINARIES` is unset or wrong. Fix it and run `julia --project=. -e 'using Pkg; Pkg.build("CPLEX")'` (in a session, set `ENV["CPLEX_STUDIO_BINARIES"]` first). |
+| `CPLEX not properly installed. Please run Pkg.build("CPLEX")` | Same fix. |
+| Cannot fetch `TransmissionModeler` | Needs Argonne GitLab access (VPN or on-site, and a GitLab login). |
+| `setting/<name>.xlsx` not found | Start Julia from the repository root. |
+| Slow first run | First load precompiles the project. |
 
 ## Next steps
-- Read the [Overview](./README.md) to see how the three model families (GTEP, Operation, RA) relate.
-- Read the [Simulation Setting File Reference](./configuration/ALEAF_Simulation_Setting_File.md) and the [Simulation Configuration Reference](./configuration/Simulation_Configuration_Reference.md) to adapt a bundled case.
-- Use the [Glossary](./Glossary.md) for the recurring acronyms and notation.
+
+- The [Overview](./README.md) shows how GTEP, Operation and RA relate.
+- The [Simulation Setting File Reference](./configuration/ALEAF_Simulation_Setting_File.md) and [Simulation Configuration Reference](./configuration/Simulation_Configuration_Reference.md) explain how to adapt a case.
