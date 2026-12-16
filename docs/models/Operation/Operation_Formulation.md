@@ -41,6 +41,8 @@ All sets, parameters and variables are defined once on the [GTEP formulation pag
 | $lfl^{\mathrm{seg}}_{l,s,d,h,t,y}$ | DR segment $s$ served load (MW) |
 | $lfl^{\mathrm{ind}}_{l,s,d,h,t,y}$ | DR segment on/off indicator (optional binary) |
 | $lfl^{\mathrm{DR}}_{l,d,h,t,y}$ | Demand-response (curtailed) load (MW) |
+| $lfl^{\mathrm{def}}_{l,s,d,h,t,y}$ | Deferred part of the curtailment of segment $s\ge2$ (MW); only for loads with `Deferrable_Pct` > 0 |
+| $lfl^{\mathrm{rec}}_{l,d,h,t,y},\ B_{l,d,h,t,y}$ | Recovered (made-up) load (MW) and backlog of deferred work not yet recovered (MWh) |
 | $g^{G\text{-}LFL}_{l},g^{G\text{-}Grid}_{l},g^{G\text{-}ES}_{l}$ | On-site generation routed to the load, the grid and the on-site storage (MW) |
 | $g^{ES\text{-}LFL}_{l},g^{ES\text{-}Grid}_{l}$ | On-site storage discharge to the load and to the grid (MW) |
 | $chg^{Grid\text{-}ES}_{l}$ | On-site storage charge from the grid (MW) |
@@ -50,6 +52,8 @@ All sets, parameters and variables are defined once on the [GTEP formulation pag
 | $LFL^{\mathrm{seg}}_{l,s}=\texttt{Pct\_MW}_{l,s}CAP_l$ | Segment size (MW) |
 | $C^{DR}_{l,s}$ | DR segment price ($/MWh), `Price_s` |
 | $\overline{DR}_l$ | Daily DR energy cap (MWh), `Daily_DR_Limit_MWh` |
+| $\rho_l,\ W_l,\ C^{def}_l,\ \kappa_l$ | `Deferrable_Pct`, `Recovery_Window_h`, `Deferral_Cost` ($/MWh), `Rebound_Factor` |
+| $\underline{e}_l,\ \overline{e}_l$ | `Daily_Min_Energy_Pct`, `Daily_Max_Energy_Pct` (0 = no bound) |
 | $\eta^{L}_l=\sqrt{\texttt{BATEFF}}$ | On-site storage one-way efficiency |
 | $MC^{G}_{l,y,d},\ EF^{G}_l$ | On-site generator marginal cost ($/MWh) and emission rate (`Emission_CO2`) of the `Hybrid_Gen` technology |
 | $\mathcal{E}$, $\mathcal{E}(n)$, $\mathcal{E}_r$ | Boundary-import entries (one per boundary bus and external region); the entries at bus $n$; the entries of external region $r$ (see [Boundary imports](#boundary-imports)) |
@@ -87,6 +91,7 @@ $$
  + \pi^{\mathrm{NS}}rns^{\mathrm{nspin}}_{z}
  + \pi^{\mathrm{FLEX}}(rns^{\mathrm{flexUp}}_{z}+rns^{\mathrm{flexDn}}_{z})\big)\Big] \\[2pt]
 -\ &\sum_{l}\sum_{s\ge 2}\sum_{d}w_d\,C^{DR}_{l,s}\sum_{h,t} lfl^{\mathrm{seg}}_{l,s}
+\ -\ \sum_{l}\sum_{s\ge 2}\sum_{d}w_d\,\big(C^{DR}_{l,s}-C^{def}_l\big)\sum_{h,t} lfl^{\mathrm{def}}_{l,s}
 \ +\ \sum_{l}\sum_{d}w_d\big(MC^{G}_{l,y,d}+CTAX\cdot EF^{G}_l\big)\sum_{h,t}\big(g^{G\text{-}LFL}_{l}+g^{G\text{-}Grid}_{l}+g^{G\text{-}ES}_{l}\big) \\[2pt]
 +\ &\sum_{d}w_d\,\rho^{CEG}\sum_{p}\varsigma^{CEG}_{p,d,y}
 \ +\ \sum_{d}w_d\,\pi^{\mathrm{imp}}_{y,d}\sum_{h,t}\sum_{e\in\mathcal E} imp_{e}
@@ -103,7 +108,7 @@ The terms are as follows.
 - **Reserve-provision costs.** Each product is included only when its `*_reserve_flag` is on, and up-products only for units eligible to carry them. Pricing reserve provision prevents the model from loading every eligible unit with reserves at no cost. When `reserve_cost_type_flag` is `percentage`, the four reserve unit costs are read as fractions of $MC_{i,y,d}$. For example, `reg_cost = 0.1` prices regulation-up and regulation-down at 10% of that unit's energy marginal cost that day, so reserve prices follow fuel prices without a separate $/MW table. The floor `min_regulation_cost_value` keeps regulation from being free for near-zero-cost units such as hydro and nuclear, which would otherwise create degenerate ties among providers. The non-spinning cost applies only when `Dispatch_Mode_in_OP` is `Unit Commitment`. Under economic dispatch, spinning and non-spinning merge into a single contingency product priced at `spin_cost`.
 - **Start-up, shut-down and no-load** (unit-commitment units only). `SUC`, `SDC` and `NLC` are in $/MW, so each is multiplied by the unit size $CAP_i$: one start of a 500 MW unit costs $500\cdot$`SUC`. $CAP_i\,C^{SU}_i\,su$ charges the start-up cost once per off-to-on transition, which discourages cycling a unit within a day for small energy-cost savings and keeps costly-to-cycle units, such as combined-cycle gas, committed through a shallow midday dip. $CAP_i\,C^{SD}_i\,sd$ charges the shut-down cost (`SDC`) once per on-to-off transition, so a full on/off cycle costs `SUC` + `SDC` per MW; a technology without an `SDC` value has no shut-down cost. The no-load term charges $CAP_i\,C^{NL}_i$ to the **commitment** variable $c$, not to generation, in every interval the unit is committed. It represents the fixed hourly cost of keeping a thermal unit synchronized (auxiliary load, minimum fuel burn, staffing) and gives the model an incentive to decommit a unit instead of idling it at $PMIN$ when prices are low. Because $CAP_i\,c$ is the committed MW, the three terms stay consistent when units are regrouped into whole units (see [Unit commitment](#unit-commitment)). These terms are written for the first sub-hourly interval of each hour only, so they assume hourly resolution. The embedded operation cost in the [GTEP formulation](../GTEP/GTEP_Formulation.md#embedded-operation-cost-zmathrmop) uses the same convention.
 - **Scarcity.** $\widetilde{VOLL}\cdot ens$ is the value-of-lost-load penalty on unserved energy, with $\widetilde{VOLL}=VOLL\,(1+10^{-3})$. It is set far above any credible marginal generation cost, so the model sheds load only when dispatch, reserves, imports, storage and demand response are exhausted. It keeps the balance equation feasible under any conditions. The $10^{-3}$ markup makes involuntary shedding strictly more expensive than curtailing a demand-response segment priced at `VOLL`; without it the split between unserved energy and served flexible load would be arbitrary and reported unserved energy would not be meaningful. The part of $ens_n$ that is shed large-flexible-load energy, $shed_l$ (see the nodal balance), is re-priced at $\widetilde{VOLL}^{LFL}=VOLL\,(1+5\times10^{-4})$. Since $\widetilde{VOLL}^{LFL}<\widetilde{VOLL}$, a bus sheds its large-flexible-load energy before its ordinary load; the two markups must differ, otherwise the split between the two parts would be arbitrary. Reported costs use `VOLL` without the markups. Zonal reserve scarcity plays the same role for reserve requirements: a shortfall is allowed but penalized, and it appears in the reported reserve-scarcity costs and quantities as a reliability signal. Each reserve scarcity product is priced at its own penalty: regulation at $\pi^{\mathrm{reg}}$ (`RegRSP`), contingency at $\pi^{\mathrm S}$ (`SRSP`), non-spinning at $\pi^{\mathrm{NS}}$ (`NSRSP`) and flexibility up and down at $\pi^{\mathrm{FLEX}}$ (`FLEXRSP`).
-- **Large flexible load demand-response value.** DR segments $s\ge 2$ enter with a **negative** coefficient $-w_d\,C^{DR}_{l,s}$. Served flexible load is a benefit, mirroring a demand bid curve. Raising a segment's `Price_s` therefore makes the model more willing to serve that increment, the opposite of how an ordinary cost coefficient behaves.
+- **Large flexible load demand-response value.** DR segments $s\ge 2$ enter with a **negative** coefficient $-w_d\,C^{DR}_{l,s}$. Served flexible load is a benefit, mirroring a demand bid curve. Raising a segment's `Price_s` therefore makes the model more willing to serve that increment, the opposite of how an ordinary cost coefficient behaves. Deferred curtailment $lfl^{\mathrm{def}}_{l,s}$ earns back $C^{DR}_{l,s}-C^{def}_l$, so a deferred MWh costs only `Deferral_Cost` instead of the segment price (see [Deferral, recovery and daily energy](#deferral-recovery-and-daily-energy)).
 - **Large flexible load on-site generation.** All on-site generation (to the load, the grid and the on-site storage) is charged $MC^{G}_{l,y,d}+CTAX\cdot EF^{G}_l$, the marginal cost (fuel × heat rate + VOM, with the regional fuel price of the load's bus when the referenced technology's `FC` is `Fuel-Regional`) and carbon tax of the `Gen Technology` row named in `Hybrid_Gen`. On-site output therefore takes the same merit-order position as a plant of that technology, and serving the load from it is not free.
 - **Clean-energy slack penalty** (when `Clean_Energy_Generation_Target_OP_Flag` is on). It penalizes the shortfall $\varsigma^{CEG}_{p,d,y}$ against a clean-energy generation target, in the same soft-constraint pattern as $ens$ and $rns$. The target constraint (described on the [GTEP page](../GTEP/GTEP_Formulation.md)) stays feasible under any dispatch, and the penalty discourages but does not forbid missing it.
 - **Boundary imports** (only when `boundary_import_flag` is on and at least one tie is cut). Each MWh imported across the model boundary costs $\pi^{\mathrm{imp}}_{y,d}$, set just above the most expensive internal fuel-burning unit; see [Boundary imports](#boundary-imports).
@@ -597,7 +602,7 @@ The served flexible load equals the sum of DR segments minus any on-site supply 
 
 $$
 \begin{aligned}
-lfl_{l} &= \sum_{s} lfl^{\mathrm{seg}}_{l,s} - g^{G\text{-}LFL}_{l} - g^{ES\text{-}LFL}_{l} && \text{(power balance)}\\
+lfl_{l} &= \sum_{s} lfl^{\mathrm{seg}}_{l,s} + lfl^{\mathrm{rec}}_{l} - g^{G\text{-}LFL}_{l} - g^{ES\text{-}LFL}_{l} && \text{(power balance)}\\
 lfl_{l} &\le CAP_l && \text{(flat-load cap)}\\
 g^{G\text{-}Grid}_{l} + g^{ES\text{-}Grid}_{l} &\le INTERCON_l && \text{(injection to grid)}\\
 lfl_{l} + chg^{Grid\text{-}ES}_{l} &\le INTERCON_l && \text{(withdrawal from grid)}
@@ -605,7 +610,7 @@ lfl_{l} + chg^{Grid\text{-}ES}_{l} &\le INTERCON_l && \text{(withdrawal from gri
 \qquad \forall\, l,d,h,t,y
 $$
 
-The first row is a local balance behind the meter. The load's draw from the grid ($lfl_l$) equals the scheduled DR consumption net of whatever the load's own generation or storage delivers directly to it, so on-site supply displaces grid withdrawal MW for MW. A load with a large solar array or battery therefore shows a smaller net grid draw than its gross schedule. The flat-load cap $lfl_l\le CAP_l$ is the nameplate size of the load. The two interconnection rows reflect a single point of interconnection with one MW rating in each direction: on-site generation and on-site storage discharge compete for the same outbound capacity, and the load's grid draw plus any grid charging of on-site storage compete for the same inbound capacity.
+The first row is a local balance behind the meter ($lfl^{\mathrm{rec}}_l$ is present only for loads with deferral). The load's draw from the grid ($lfl_l$) equals the scheduled DR consumption plus any recovered load, net of whatever the load's own generation or storage delivers directly to it, so on-site supply displaces grid withdrawal MW for MW. A load with a large solar array or battery therefore shows a smaller net grid draw than its gross schedule. The flat-load cap $lfl_l\le CAP_l$ is the nameplate size of the load. The two interconnection rows reflect a single point of interconnection with one MW rating in each direction: on-site generation and on-site storage discharge compete for the same outbound capacity, and the load's grid draw plus any grid charging of on-site storage compete for the same inbound capacity.
 
 ### Piecewise DR segments and daily cap
 
@@ -627,6 +632,29 @@ with $LFL^{\mathrm{seg}}_{l,s}=\texttt{Pct\_MW}_{l,s}\,CAP_l$. The DR value of t
 This is a piecewise-linear demand bid curve. Segment 1 is always fully served and represents the portion of the load that is not price-responsive. Each higher segment is an additional increment of demand that is served only if it clears its own price $C^{DR}_{l,s}$ against everything else in the system. The ordering constraint $lfl^{\mathrm{ind}}_{l,s}\ge lfl^{\mathrm{ind}}_{l,s+1}$ forces segments to activate in price order: segment $s+1$ cannot be on while segment $s$ is off. The variable $lfl^{\mathrm{DR}}_l$ is the complement, the part of the total baseline demand not consumed in that interval (voluntary curtailment), and is limited per day by $\overline{DR}_l$ (`Daily_DR_Limit_MWh`), which represents a contractual or operational limit on the MWh that can be called in a day. DR is measured on consumption, not on grid draw, so load served by on-site generation or storage does not count against $\overline{DR}_l$; without on-site supply $lfl_l=\sum_s lfl^{\mathrm{seg}}_{l,s}$ and the two coincide. Involuntary shedding $shed_l$ (see the nodal balance) is separate from $lfl^{\mathrm{DR}}_l$ and is not limited by $\overline{DR}_l$.
 
 Segments $s\ge 2$ are blocks: the served amount equals the segment size times the indicator. The indicator is binary when the load's `Integer_Flag` is true, so a segment is either fully served or fully curtailed, and continuous on $[0,1]$ otherwise. A continuous indicator lets a segment activate partially (the same as an upper bound on the segment), which approximates a large aggregated DR resource well but not an all-or-nothing curtailment contract. The binary form increases solve time.
+
+### Deferral, recovery and daily energy
+
+When $\rho_l$ (`Deferrable_Pct`) is above 0, part of the curtailment can be deferred and made up later instead of being dropped. Let $\overline{L}_{l}=CAP_l\,p_{l,d,h,y}$ be the hourly maximum consumption (capacity × hourly profile, 0 before `Online_Year`) and $k$ index the intervals of a day group $g$ in order (its representative days, hours and sub-hourly intervals; $|T|$ intervals per hour):
+
+$$
+\begin{aligned}
+lfl^{\mathrm{def}}_{l,s} &\le \rho_l\big(LFL^{\mathrm{seg}}_{l,s}-lfl^{\mathrm{seg}}_{l,s}\big) && s\ge2 \quad\text{(deferrable share)}\\
+B_{l,k} &= B_{l,k-1} + \tfrac{1}{|T|}\Big(\sum_{s\ge2} lfl^{\mathrm{def}}_{l,s,k} - lfl^{\mathrm{rec}}_{l,k}\Big),\quad B_{l,0}=0,\ B_{l,\mathrm{last}(g)}=0 && \text{(backlog)}\\
+B_{l,k} &\le \tfrac{1}{|T|}\sum_{j=k-W'+1}^{k}\sum_{s\ge2} lfl^{\mathrm{def}}_{l,s,j} && \text{(recovery window)}\\
+\sum_{s} lfl^{\mathrm{seg}}_{l,s} + lfl^{\mathrm{rec}}_{l} &\le \min\big(\kappa_l\,\overline{L}_{l},\ CAP_l\big) && \text{(rebound cap)}
+\end{aligned}
+$$
+
+with $W'=\lceil W_l/HFREQ\rceil\,|T|$ intervals. The deferrable-share row lets at most a share $\rho_l$ of each segment's curtailment be deferred; the rest is dropped. The backlog is the deferred work not yet served. It links the consecutive representative days of a day group, like storage state of charge, must be empty at the end of the group, and is not carried between groups. The window row says the backlog can never exceed the work deferred in the last $W_l$ hours, so every deferred MWh is recovered within `Recovery_Window_h`. The rebound cap limits how fast work can be made up: consumption plus recovery stays within $\kappa_l$ times the hourly maximum and never above $CAP_l$. Recovered load enters the power balance above, so it is drawn through the interconnection and priced at the LMP. Deferred curtailment is still part of $lfl^{\mathrm{DR}}_l$ and counts toward $\overline{DR}_l$.
+
+When $\underline{e}_l$ or $\overline{e}_l$ is above 0, the energy consumed in each representative day $d$ is bounded:
+
+$$
+\underline{e}_l\sum_{h,t}\overline{L}_{l}\ \le\ \sum_{h,t}\Big(\sum_{s} lfl^{\mathrm{seg}}_{l,s}+lfl^{\mathrm{rec}}_{l}\Big)\ \le\ \overline{e}_l\sum_{h,t}\overline{L}_{l}\qquad\forall\,l,d,y
+$$
+
+A bound of 0 drops that side, and a day with zero maximum consumption (load offline) gets no row. Inputs are checked when the network is read: $0\le\rho_l\le1$, $W_l$ a whole number of hours, $C^{def}_l\ge0$, $\kappa_l\ge1$, $\underline{e}_l\le\overline{e}_l$ when both are set, and $\rho_l>0$ needs $W_l\ge1$ and at least two segments.
 
 ### On-site generation
 

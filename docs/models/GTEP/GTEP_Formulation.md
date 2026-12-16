@@ -461,7 +461,8 @@ $$
   down, and no-load cost to each committed unit in each hour. A technology without an
   `SDC` value has no shut-down cost.
 - **Large flexible load and hybrid resources.** The demand-response value of large flexible
-  load enters with a negative coefficient (value of served load), its on-site generation is
+  load enters with a negative coefficient (value of served load; deferred curtailment earns
+  back its segment value less `Deferral_Cost`), its on-site generation is
   charged the referenced technology's marginal cost plus carbon tax (weighted by
   $\chi_{d,y,f}$ like plant output), and hybrid storage grid-charging carries a small
   tie-breaker penalty. These belong to the large-flexible-load

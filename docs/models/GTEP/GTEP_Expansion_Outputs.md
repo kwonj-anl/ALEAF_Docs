@@ -452,10 +452,11 @@ Hourly results for demand-response and large flexible load resources, including 
 - `LFL_Grid_to_Storage_MW`: grid energy charging the onsite storage.
 - `LFL_Storage_SOC_MWh`: flexible-load storage state of charge.
 - `LFL_Shed_MW`: involuntary shedding of this load, part of the bus `Unserved_Energy_LFL_MW`.
-- `LFL_Served_MW`: load actually served, sum of the segment columns minus `LFL_Shed_MW` (onsite supply included, shed excluded).
+- `LFL_Served_MW`: load actually served, sum of the segment columns plus `LFL_Recovered_MW` minus `LFL_Shed_MW` (onsite supply included, shed excluded).
+- `LFL_Baseline_MW`, `LFL_Deferred_MW`, `LFL_Dropped_MW`, `LFL_Recovered_MW`, `LFL_Backlog_MWh`: full load, deferred and dropped parts of `LFL_DR_MW`, recovered load and backlog; 0 for loads with `Deferrable_Pct = 0`.
 
 ### Annual summary
-`<Case_ID>__lfl_summary_by_stage_EXP.csv` has one row per large flexible load and stage with one year of its energy (full load, consumption, curtailment, demand response, grid load, shed, served, onsite flows), load factor, demand-response hours, days at the daily limit, energy, charge, demand-response, and ENS cost, and onsite generation cost and CO2. It is written with the summaries (`report_summary_EXP_flag`), also when the dispatch files are off, and in multi-round runs it covers every stage. Columns and checks are the same as for the operation file; see [Operation Outputs](../Operation/Operation_Outputs.md#annual-summary-case_id__lfl_summary_by_stage_opcsv). LMPs are undiscounted, as in `__market_EXP.csv`.
+`<Case_ID>__lfl_summary_by_stage_EXP.csv` has one row per large flexible load and stage with one year of its energy (full load, consumption, curtailment, demand response, grid load, shed, served, onsite flows), load factor, demand-response hours, days at the daily limit, energy, charge, demand-response, and ENS cost, onsite generation cost and CO2, and deferral totals. It is written with the summaries (`report_summary_EXP_flag`), also when the dispatch files are off, and in multi-round runs it covers every stage. Columns and checks are the same as for the operation file; see [Operation Outputs](../Operation/Operation_Outputs.md#annual-summary-case_id__lfl_summary_by_stage_opcsv). LMPs are undiscounted, as in `__market_EXP.csv`.
 
 ## 10. Technology Summary Output
 

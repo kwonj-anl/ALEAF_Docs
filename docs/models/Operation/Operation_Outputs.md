@@ -251,9 +251,16 @@ The operation policy file reports only the clean-energy slack. It does not inclu
 | `LFL_Grid_to_Storage_MW` | Grid energy charging on-site storage (MW). |
 | `LFL_Storage_SOC_MWh` | On-site storage state of charge (MWh). |
 | `LFL_Shed_MW` | Involuntary shedding of this load (MW), part of the bus `Unserved_Energy_LFL_MW`. Non-zero only when load shedding is enabled and the load cannot be delivered. |
-| `LFL_Served_MW` | Load actually served: sum of the segment columns minus `LFL_Shed_MW` (MW). Includes load served by on-site generation and storage; excludes shed load. |
+| `LFL_Served_MW` | Load actually served: sum of the segment columns plus `LFL_Recovered_MW` minus `LFL_Shed_MW` (MW). Includes load served by on-site generation and storage; excludes shed load. |
+| `LFL_Baseline_MW` | Full load: sum of the segment columns plus `LFL_DR_MW` (MW). |
+| `LFL_Deferred_MW` | Part of `LFL_DR_MW` deferred for later recovery (MW). |
+| `LFL_Dropped_MW` | `LFL_DR_MW` − `LFL_Deferred_MW`: curtailment that is not made up (MW). |
+| `LFL_Recovered_MW` | Previously deferred work served in this hour (MW); included in `LFL_Load_MW` and `LFL_Served_MW`. |
+| `LFL_Backlog_MWh` | Deferred work not yet recovered at the end of the hour (MWh). |
 
-Full load in an hour is the sum of the segment columns plus `LFL_DR_MW`: the resource capacity scaled by its hourly profile, and `0` before `Online_Year`. Consumption is the sum of the segment columns, and curtailment (`LFL_DR_MW`) is full load minus consumption. `LFL_Load_MW` is consumption net of on-site supply delivered to the load. (In the annual summary below, consumption also excludes shed load.)
+The five deferral columns are 0 for loads with `Deferrable_Pct = 0`.
+
+Full load in an hour is the sum of the segment columns plus `LFL_DR_MW`: the resource capacity scaled by its hourly profile, and `0` before `Online_Year`. Curtailment (`LFL_DR_MW`) is full load minus the sum of the segment columns; consumption is the sum of the segment columns plus `LFL_Recovered_MW`. `LFL_Load_MW` is consumption net of on-site supply delivered to the load. (In the annual summary below, consumption also excludes shed load.)
 
 ### How to use and check
 
@@ -272,8 +279,8 @@ One row per large flexible load and stage. Values are **one year** of the stage:
 | `Online_Year`, `Unit_Group`, `Unit_Category`, `Unit_Report_Label_1`, `Unit_Report_Label_2` | Resource attributes, as in the hourly file. |
 | `Unit_Capacity_MW`, `Interconnection_Limit_MW`, `Daily_DR_Limit_MWh` | Resource capacity, interconnection limit, and daily demand-response limit. |
 | `LFL_Full_Load_MWh` | Load before any demand response: capacity × hourly profile, `0` before `Online_Year`. |
-| `LFL_Consumption_MWh` | Load actually consumed: sum of the segment columns minus `LFL_Shed_MWh`. Includes load served by on-site generation and storage; excludes shed load. |
-| `LFL_Curtailment_MWh` | `LFL_Full_Load_MWh − LFL_Consumption_MWh`: voluntary curtailment plus shedding (`LFL_DR_MWh + LFL_Shed_MWh`). |
+| `LFL_Consumption_MWh` | Load actually consumed: sum of the segment columns plus recovered load minus `LFL_Shed_MWh`. Includes load served by on-site generation and storage; excludes shed load. |
+| `LFL_Curtailment_MWh` | Voluntary curtailment plus shedding (`LFL_DR_MWh + LFL_Shed_MWh`). Without deferral it equals `LFL_Full_Load_MWh − LFL_Consumption_MWh`; recovered load makes consumption larger by `LFL_Recovered_MWh`. |
 | `LFL_DR_MWh` | Sum of `LFL_DR_MW` (voluntary curtailment only). |
 | `LFL_Load_MWh` | Sum of `LFL_Load_MW` (grid withdrawal). |
 | `LFL_Shed_MWh` | Sum of `LFL_Shed_MW` (involuntary shedding, part of ENS). |
@@ -285,10 +292,13 @@ One row per large flexible load and stage. Values are **one year** of the stage:
 | `LFL_DR_Limit_Days` | Days in the year on which the daily demand response reached `Daily_DR_Limit_MWh`. |
 | `LFL_Energy_Cost` | Grid withdrawal net of shedding (`LFL_Load_MW − LFL_Shed_MW`) × LMP, summed over the year (USD). |
 | `LFL_Charge_Cost` | `LFL_Grid_to_Storage_MW × LMP` summed over the year (USD). |
-| `LFL_DR_Cost` | Curtailed flexible load valued at its segment prices `Price_s` (USD). |
+| `LFL_DR_Cost` | Dropped curtailment valued at its segment prices `Price_s`, plus deferred curtailment at `Deferral_Cost` (USD). |
 | `LFL_ENS_Cost` | `LFL_Shed_MWh × VOLL` (USD). |
 | `LFL_Onsite_Gen_Cost` | On-site generation (to the load, the grid and the storage) × the referenced technology's marginal cost plus carbon tax, summed over the year (USD). Not included in the system summaries. |
 | `LFL_Onsite_Gen_CO2_t` | CO2 of the on-site generation at the referenced technology's `Emission_CO2` rate (tonnes per year). |
+| `LFL_Deferred_MWh`, `LFL_Dropped_MWh` | Sums of `LFL_Deferred_MW` and `LFL_Dropped_MW`; together they equal `LFL_DR_MWh`. |
+| `LFL_Recovered_MWh` | Sum of `LFL_Recovered_MW`. Every backlog is cleared within its day group, so it matches `LFL_Deferred_MWh` when the days of a group carry equal weights; with unequal `Days_Represented` the two annual totals can differ. |
+| `LFL_Deferral_Cost` | `LFL_Deferred_MWh × Deferral_Cost` (USD); also included in `LFL_DR_Cost`. |
 
 Checks:
 
